@@ -1,0 +1,218 @@
+{
+  "version": 1,
+  "author": "Umut Ahmet Yıldırım",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-s3-devkitc-1",
+      "id": "esp",
+      "top": -21.87,
+      "left": -59.68,
+      "rotate": 270,
+      "attrs": {}
+    },
+    { "type": "wokwi-mpu6050", "id": "imu1", "top": -151.22, "left": -36.32, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot1", "top": -327.7, "left": -288.2, "attrs": {} },
+    { "type": "wokwi-potentiometer", "id": "pot2", "top": -324.3, "left": 116.2, "attrs": {} },
+    { "type": "wokwi-led", "id": "led1", "top": -51.6, "left": 61.4, "attrs": { "color": "red" } },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": -5.65,
+      "left": -19.2,
+      "attrs": { "value": "1000" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn1",
+      "top": -51.4,
+      "left": 288,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn2",
+      "top": 44.6,
+      "left": 182.4,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn3",
+      "top": 121.4,
+      "left": 288,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn4",
+      "top": 35,
+      "left": 384,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn5",
+      "top": -183,
+      "left": -323.4,
+      "rotate": 90,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn6",
+      "top": -176.2,
+      "left": 144,
+      "rotate": 90,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn7",
+      "top": -61,
+      "left": -518.4,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn8",
+      "top": 15.8,
+      "left": -604.8,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn9",
+      "top": 15.8,
+      "left": -432,
+      "attrs": { "color": "green", "xray": "1" }
+    },
+    {
+      "type": "wokwi-pushbutton",
+      "id": "btn10",
+      "top": 111.8,
+      "left": -518.4,
+      "attrs": { "color": "green", "xray": "1" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "imu1:VCC", "esp:3V3.1", "red", [ "v-8.16", "h96.32", "v345.6", "h-249.6" ] ],
+    [ "btn2:1.l", "esp:GND.2", "purple", [ "h-38.4", "v-115.2", "h-268.8", "v124.8" ] ],
+    [ "imu1:SDA", "esp:8", "magenta", [ "v-27.36", "h-201.28", "v374.4", "h182.4" ] ],
+    [ "led1:A", "r1:1", "gray", [ "v45.2", "h-153.6", "v-35.6" ] ],
+    [ "r1:2", "esp:6", "gray", [ "h105.6", "v210", "h-212.4" ] ],
+    [ "btn2:2.l", "esp:5", "purple", [ "h-9.6", "v134.6", "h-172.8", "h-76.8" ] ],
+    [ "btn1:2.l", "esp:4", "orange", [ "h-134.4", "v201.8", "h-240" ] ],
+    [ "btn3:1.l", "esp:GND.3", "cyan", [ "h-9.6", "v-96", "h-201.6", "v28.8" ] ],
+    [ "btn4:1.l", "esp:GND.4", "white", [ "h-19.2", "v-19.2", "h-278.4" ] ],
+    [ "btn3:2.l", "esp:7", "cyan", [ "h-124.8", "v77", "h-220.8" ] ],
+    [ "pot1:VCC", "esp:3V3.1", "red", [ "v28.8", "h76", "v86.4", "v336", "h48" ] ],
+    [ "imu1:GND", "pot1:GND", "black", [ "v-65.76", "h-287.68" ] ],
+    [ "pot2:SIG", "esp:2", "#8f4814", [ "v35", "h-232" ] ],
+    [ "imu1:SCL", "esp:9", "gold", [ "v-17.76", "h-76.48", "v96", "h-124.8", "v240", "h201.6" ] ],
+    [ "pot2:GND", "imu1:GND", "black", [ "v25.4", "h-116.4", "v28.8", "h-0.32" ] ],
+    [
+      "pot2:VCC",
+      "esp:3V3.1",
+      "red",
+      [ "v15.8", "h-318.8", "v76.8", "v345.6", "h28.8", "v-28.85" ]
+    ],
+    [ "pot1:SIG", "esp:1", "#8f4814", [ "v38.4", "h162.8" ] ],
+    [ "btn1:1.l", "esp:GND.2", "orange", [ "h-105.6", "v-38.4", "h-278.4" ] ],
+    [ "imu1:GND", "esp:GND.1", "black", [ "h-0.08", "v-46.56", "h-287.6", "v355.2", "h345.6" ] ],
+    [ "btn5:1.r", "esp:GND.2", "green", [ "v0" ] ],
+    [
+      "btn5:2.r",
+      "esp:3",
+      "green",
+      [ "v201.8", "h28.6", "v96", "h67.2", "v38.4", "h124.8", "v28.8", "h76.8" ]
+    ],
+    [ "led1:C", "esp:GND.4", "gray", [ "v0", "h-18.8", "v67.2", "h38.4" ] ],
+    [ "btn6:2.r", "esp:GND.3", "green", [ "v31.8", "h-74", "v134.4", "h-19.2" ] ],
+    [ "btn6:1.r", "esp:10", "green", [ "v51", "h-25.8", "v115.2", "h-38.4", "v124.8", "h-96" ] ],
+    [ "btn9:1.r", "esp:GND.2", "blue", [ "h57.8", "v28.8", "h192" ] ],
+    [
+      "btn9:2.r",
+      "esp:11",
+      "blue",
+      [
+        "h48.2",
+        "v38.6",
+        "h38.4",
+        "v96",
+        "h67.2",
+        "v38.4",
+        "h124.8",
+        "v28.8",
+        "h96",
+        "v-9.6",
+        "h28.8"
+      ]
+    ],
+    [ "btn7:1.r", "esp:GND.2", "cyan", [ "v0", "h48.2", "v57.6", "h192", "v28.8", "h76.8" ] ],
+    [
+      "btn7:2.r",
+      "esp:12",
+      "cyan",
+      [
+        "h211.4",
+        "v221",
+        "h19.2",
+        "v38.4",
+        "h124.8",
+        "v28.8",
+        "h115.2",
+        "v0",
+        "h0",
+        "v-9.6",
+        "h28.8"
+      ]
+    ],
+    [ "btn8:1.r", "esp:GND.2", "gold", [ "h9.8", "v-28.8", "h422.4", "v57.6", "h-9.6" ] ],
+    [
+      "btn8:2.r",
+      "esp:13",
+      "yellow",
+      [
+        "h19.4",
+        "v19.4",
+        "h192",
+        "v28.8",
+        "h38.4",
+        "v96",
+        "h38.4",
+        "v9.6",
+        "h19.2",
+        "v38.4",
+        "h124.8",
+        "v28.8",
+        "h134.4",
+        "v-9.6",
+        "h28.8"
+      ]
+    ],
+    [ "btn10:1.r", "esp:GND.2", "white", [ "h9.8", "v-48", "h316.8", "v-9.6" ] ],
+    [
+      "btn10:2.r",
+      "esp:14",
+      "white",
+      [
+        "h153.8",
+        "v57.8",
+        "h38.4",
+        "v9.6",
+        "h19.2",
+        "v38.4",
+        "h124.8",
+        "v28.8",
+        "h153.6",
+        "v-9.6",
+        "h28.8"
+      ]
+    ],
+    [ "btn4:2.l", "esp:38", "white", [ "h-86.4", "v0.2", "h-9.6", "v-48", "h-316.8" ] ]
+  ],
+  "dependencies": {}
+}
