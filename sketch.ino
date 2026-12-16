@@ -46,8 +46,8 @@ void loop() {
   int16_t egimY = (Wire.read() << 8) | Wire.read();
   int16_t egimZ = (Wire.read() << 8) | Wire.read();
 
-  float yEkseninceDonmeAcisi = atan2((float)egimY, (float)egimZ) * (180.0 / PI);
-  float xEkseninceDonmeAcisi = atan2((float)egimX, (float)egimY) * (180.0 / PI);
+  float ileriGeriYuvarlanmaAcisi = atan2((float)egimY, (float)egimZ) * (180.0 / PI);
+  float sagSolYuvarlanmaAcisi = atan2((float)-egimX, (float)sqrt(egimY * egimY + egimZ * egimZ)) * (180.0 / PI);
 
   int rtDegeri = analogRead(PIN_RT);
   int ltDegeri = analogRead(PIN_LT);
@@ -84,9 +84,19 @@ void loop() {
   Serial.print("| Up: "); Serial.print(btnUp);
   Serial.print("| Down: "); Serial.print(btnDown);
   Serial.print("| Right: "); Serial.print(btnRight);
-  Serial.print("| Left: "); Serial.println(btnLeft);
-  //Serial.print("X Eğim: "); Serial.print(egimX);
-  //Serial.print("| Y Eğim: "); Serial.print(egimY);
-  //Serial.print("| Z Eğim: "); Serial.println(egimZ);
+  Serial.print("| Left: "); Serial.print(btnLeft);
+  Serial.print("| Roll: "); Serial.print((int)ileriGeriYuvarlanmaAcisi);
+  Serial.print("| Pitch: "); Serial.println((int)sagSolYuvarlanmaAcisi);
   delay(300);
+}
+
+int16_t aciHataOraniHesapla(float aci, float deadzone = 5.0f, float maxAci = 60.0f) {
+
+  if (abs(aci) < deadzone) return 0;
+  float aciIsareti = (aci > 0) ? 1.0 : -1.0;
+
+  float netAci = constrain(aci - (aciIsareti * deadzone), -(maxAci - deadzone), maxAci - deadzone);
+  float oran = netAci / (maxAci - deadzone);
+  return (int16_t)(oran * 32767.0f);
+
 }
