@@ -1,94 +1,224 @@
 #include <Arduino.h>
 #include <Wire.h>
 
-const int PIN_BTN_Y = 4;
-const int PIN_BTN_X = 5;
-const int PIN_BTN_A = 7;
-const int PIN_BTN_B = 38;
-const int PIN_LED = 6;
+//74HC165 ESP32 CONNECTION PINS
+const int PIN_PL = 15;
+const int PIN_CP = 16;
+const int PIN_Q7 = 17;
+
+//BUTTON CONNECTIONS ON 74HC165
+const int BIT_LEFT = 7;
+const int BIT_UP = 6;
+const int BIT_BTN_A = 5;
+const int BIT_BTN_X = 4;
+const int BIT_DOWN = 3;
+const int BIT_RIGHT = 2;
+const int BIT_BTN_B = 1;
+const int BIT_BTN_Y = 0;
+
+//ANALOG AND DIGITAL INPUT PINS ON ESP32
+const int PIN_BTN_VIEW = 42;
+const int PIN_BTN_MENU = 3;
+const int PIN_BTN_SHARE = 18;
+const int PIN_BTN_LED_SWITCH = 10;
+const int PIN_RB = 7;
+const int PIN_LB = 41;
+const int PIN_RUMBLE_LED = 6;
+const int PIN_CONTROLLER_LED = 39;
 const int PIN_RT = 2;
 const int PIN_LT = 1;
-const int PIN_RB = 10;
-const int PIN_LB = 3;
-const int PIN_UP = 12;
-const int PIN_RIGHT = 11;
-const int PIN_LEFT = 13;
-const int PIN_DOWN = 14;
 
-int16_t aciyiDegereCevir(float aci, float deadzone = 5.0f, float maxAci = 60.0f) {
+const int PIN_LVERT = 13;
+const int PIN_LHORZ = 12;
+const int PIN_LSEL = 11;
+const int PIN_RVERT = 4;
+const int PIN_RHORZ = 5;
+const int PIN_RSEL = 40;
 
-  if (abs(aci) < deadzone) return 0;
-  float aciIsareti = (aci > 0) ? 1.0 : -1.0;
+bool ledEnabled = true; //LED's current state
+bool lastLedSwitchState = false; //button's previous loop state
+unsigned long lastToggleTime = 0; //for debounce
 
-  float netAci = constrain(aci - (aciIsareti * deadzone), -(maxAci - deadzone), maxAci - deadzone);
-  float oran = netAci / (maxAci - deadzone);
-  return (int16_t)(oran * 32767.0f);
+//TURNS DEGREEE INTO 16 BIT VALUE
+int16_t turnAngleInto16BitValue(float angle, float deadzone = 5.0f, float maxAngle = 60.0f) {
+
+  if (abs(angle) < deadzone) return 0;
+  float angleSign = (angle > 0) ? 1.0 : -1.0;
+
+  float finalAngle = constrain(angle - (angleSign * deadzone), -(maxAngle - deadzone), maxAngle - deadzone);
+  float ratio = finalAngle / (maxAngle - deadzone);
+  return (int16_t)(ratio * 32767.0f);
+
+}
+
+int16_t turnJoystickInto16BitValue(int raw, float deadzone = 150) {
+  int center = raw - 2048;
+
+  if (abs(center) < deadzone)
+    return 0;
+  
+  int sign = (center > 0) ? 1 : -1;
+  int finalValue = abs(center) - deadzone;
+
+  float ratio = finalValue / (2048 - deadzone);
+  ratio = constrain(ratio, 0.0f, 1.0f);
+
+  return (int16_t) (sign * ratio * 32767.0f);
 
 }
 
 
+
+//gives the exact number of tilt
+int16_t readAndComposeFromMPU() {
+  int16_t above = Wire.read();
+  int16_t below = Wire.read();
+  return (above << 8) | below;
+}
+
+byte readButtonsOnExpander() {
+
+  //takes a screenshot of buttons
+  digitalWrite(PIN_PL, LOW);
+  delayMicroseconds(2);
+  digitalWrite(PIN_PL, HIGH);
+
+  //reads 8 different buttons one by one
+  byte value = 0;
+  for (int i = 0; i < 8; i++) {
+    value = (value << 1) | digitalRead(PIN_Q7); // read first
+    digitalWrite(PIN_CP, HIGH); //then send the signal
+    delayMicroseconds(2);
+    digitalWrite(PIN_CP, LOW);
+    delayMicroseconds(2);
+  }
+  return value;
+}
+
+
 void setup() {
+  //wake up MPU6050
   Serial.begin(115200);
   Wire.begin(8, 9);
   Wire.beginTransmission(0x68);
   Wire.write(0x6B);
   Wire.write(0);
   Wire.endTransmission(true);
-  pinMode(PIN_BTN_Y, INPUT_PULLUP);
-  pinMode(PIN_BTN_X, INPUT_PULLUP);
-  pinMode(PIN_BTN_A, INPUT_PULLUP);
-  pinMode(PIN_BTN_B, INPUT_PULLUP);
-  pinMode(PIN_RB, INPUT_PULLUP);
+
+  //esp32 pins
+  pinMode(PIN_BTN_VIEW, INPUT_PULLUP);
+  pinMode(PIN_BTN_MENU, INPUT_PULLUP);
+  pinMode(PIN_BTN_SHARE, INPUT_PULLUP);
+  pinMode(PIN_BTN_LED_SWITCH, INPUT_PULLUP);
   pinMode(PIN_LB, INPUT_PULLUP);
-  pinMode(PIN_UP, INPUT_PULLUP);
-  pinMode(PIN_DOWN, INPUT_PULLUP);
-  pinMode(PIN_RIGHT, INPUT_PULLUP);
-  pinMode(PIN_LEFT, INPUT_PULLUP);
-  pinMode(PIN_LED, OUTPUT);
+  pinMode(PIN_RB, INPUT_PULLUP);
+  pinMode(PIN_RSEL, INPUT_PULLUP);
+  pinMode(PIN_LSEL, INPUT_PULLUP);
+  pinMode(PIN_CONTROLLER_LED, OUTPUT);
+  pinMode(PIN_RUMBLE_LED, OUTPUT);
+
+  //expander pins
+  pinMode(PIN_PL, OUTPUT);
+  pinMode(PIN_CP, OUTPUT);
+  pinMode(PIN_Q7, INPUT);
+  digitalWrite(PIN_PL, HIGH);
+  digitalWrite(PIN_CP, LOW);
 
   
 }
 
 void loop() {
+
   Wire.beginTransmission(0x68);
   Wire.write(0x3B);
   Wire.endTransmission(false);
   Wire.requestFrom(0x68, 6);
 
-  int16_t egimX = (Wire.read() << 8) | Wire.read();
-  int16_t egimY = (Wire.read() << 8) | Wire.read();
-  int16_t egimZ = (Wire.read() << 8) | Wire.read();
+  float roll;
+  float pitch;
+  if (Wire.available() >= 6) {
 
-  float ileriGeriYuvarlanmaAcisi = atan2((float)egimY, (float)egimZ) * (180.0 / PI);
-  float sagSolYuvarlanmaAcisi = atan2((float)-egimX, sqrt((float)(egimY * egimY) + (float)(egimZ * egimZ))) * (180.0 / PI);
+    float fx = (float)readAndComposeFromMPU();
+    float fy = (float)readAndComposeFromMPU();
+    float fz = (float)readAndComposeFromMPU();
 
-  int rtDegeri = analogRead(PIN_RT);
-  int ltDegeri = analogRead(PIN_LT);
-  int parlaklik1 = map(rtDegeri, 0, 4095, 0, 255);
-  int parlaklik2 = map(ltDegeri, 0, 4095, 0, 255);
-  int sonParlaklik = max(parlaklik1, parlaklik2);
-  bool btnY = !(digitalRead(PIN_BTN_Y));
-  bool btnX = !(digitalRead(PIN_BTN_X));
-  bool btnA = !(digitalRead(PIN_BTN_A));
-  bool btnB = !(digitalRead(PIN_BTN_B));
-  bool btnRB = !(digitalRead(PIN_RB));
-  bool btnLB = !(digitalRead(PIN_LB));
-  bool btnUp = !(digitalRead(PIN_UP));
-  bool btnDown = !(digitalRead(PIN_DOWN));
-  bool btnRight = !(digitalRead(PIN_RIGHT));
-  bool btnLeft = !(digitalRead(PIN_LEFT));
+    roll = atan2(fy, fz) * (180.0 / PI);
+    pitch = atan2((float)-fx, sqrt(fy * fy + fz * fz)) * (180.0 / PI);
+    
+  }
+
+
+  //trigger readings
+  int rtValue = analogRead(PIN_RT);
+  int ltValue = analogRead(PIN_LT);
+
+  //left joystick readings
+  int leftJoystickVertValue = analogRead(PIN_LVERT);
+  int leftJoystickHorzValue = analogRead(PIN_LHORZ);
+  bool leftJoystickSel = !digitalRead(PIN_LSEL);
+
+  //right joystick readings
+  int rightJoystickVertValue = analogRead(PIN_RVERT);
+  int rightJoystickHorzValue = analogRead(PIN_RHORZ);
+  bool rightJoystickSel = !digitalRead(PIN_RSEL);
+
+  int16_t leftJoystickVert = turnJoystickInto16BitValue(leftJoystickVertValue, 150);
+  int16_t leftJoystickHorz = turnJoystickInto16BitValue(leftJoystickHorzValue, 150);
+  int16_t rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
+  int16_t rightJoystickHorz = turnJoystickInto16BitValue(rightJoystickHorzValue, 150);
+
+
+  //brightness adjustments
+  int brightness1 = map(rtValue, 0, 4095, 0, 255);
+  int brightness2 = map(ltValue, 0, 4095, 0, 255);
+  int finalBrightness = max(brightness1, brightness2);
+
+
+  //save button status in a byte from expander
+  byte buttons = readButtonsOnExpander();
+
+  //save every buttons' status in their variable
+  bool btnLeft = (buttons >> BIT_LEFT) & 1;
+  bool btnUp = (buttons >> BIT_UP) & 1;
+  bool btnA = (buttons >> BIT_BTN_A) & 1;
+  bool btnX = (buttons >> BIT_BTN_X) & 1;
+  bool btnDown = (buttons >> BIT_DOWN) & 1;
+  bool btnRight = (buttons >> BIT_RIGHT) & 1;
+  bool btnB = (buttons >> BIT_BTN_B) & 1;
+  bool btnY = (buttons >> BIT_BTN_Y) & 1;
+
+  //esp32 button variables
+  bool btnRB = !digitalRead(PIN_RB);
+  bool btnLB = !digitalRead(PIN_LB);
+  bool btnView = !digitalRead(PIN_BTN_VIEW);
+  bool btnMenu = !digitalRead(PIN_BTN_MENU);
+  bool btnShare = !digitalRead(PIN_BTN_SHARE);
+  bool btnLedSwitch = !digitalRead(PIN_BTN_LED_SWITCH);
+
+  //toggle the LED when the led switch is pressed
+  if (btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
+    ledEnabled = !ledEnabled;
+    lastToggleTime = millis();
+  }
+  lastLedSwitchState = btnLedSwitch;
+
+  //adjust the controller led
+  int controllerLed = (ledEnabled) ? 255 : 0;
+  analogWrite(PIN_CONTROLLER_LED, controllerLed);
+
 
   if (btnX || btnY || btnA || btnB || btnRB || btnLB || btnUp || btnDown
     || btnRight || btnLeft) {
 
-      sonParlaklik = 255;
+      finalBrightness = 255;
 
   }
-  analogWrite(PIN_LED, sonParlaklik);
+  analogWrite(PIN_RUMBLE_LED, finalBrightness);
 
-  Serial.print("RT: "); Serial.print(rtDegeri);
+  //button readings for testing outputs
+  Serial.print("RT: "); Serial.print(rtValue);
   Serial.print("| RB: ");Serial.print(btnRB);
-  Serial.print("| LT: "); Serial.print(ltDegeri);
+  Serial.print("| LT: "); Serial.print(ltValue);
   Serial.print("| LB: ");Serial.print(btnLB);
   Serial.print("| Y: "); Serial.print(btnY);
   Serial.print("| X: "); Serial.print(btnX);
@@ -98,7 +228,18 @@ void loop() {
   Serial.print("| Down: "); Serial.print(btnDown);
   Serial.print("| Right: "); Serial.print(btnRight);
   Serial.print("| Left: "); Serial.print(btnLeft);
-  Serial.print("| Roll: "); Serial.print((int)aciyiDegereCevir(ileriGeriYuvarlanmaAcisi));
-  Serial.print("| Pitch: "); Serial.println((int)aciyiDegereCevir(sagSolYuvarlanmaAcisi));
-  delay(300);
+  Serial.print("| Pitch: "); Serial.print((int)turnAngleInto16BitValue(pitch));
+  Serial.print("| Roll: "); Serial.print((int)turnAngleInto16BitValue(roll));
+  Serial.print("| View: "); Serial.print(btnView);
+  Serial.print("| Share: "); Serial.print(btnShare);
+  Serial.print("| Menu: "); Serial.print(btnMenu);
+  Serial.print("| Led Switch: "); Serial.print(ledEnabled);
+  Serial.print("| LJSEL: "); Serial.print(leftJoystickSel);
+  Serial.print("| LJHORZ: "); Serial.print(leftJoystickHorz);
+  Serial.print("| LJVERT: "); Serial.print(leftJoystickVert);
+  Serial.print("| RJSEL: "); Serial.print(rightJoystickSel);
+  Serial.print("| RJHORZ: "); Serial.print(rightJoystickHorz);
+  Serial.print("| RJVERT: "); Serial.println(rightJoystickVert);
+  
+  delay(20);
 }
