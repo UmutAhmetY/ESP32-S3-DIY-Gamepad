@@ -251,4 +251,4 @@ For a local build, use **Arduino IDE** or **PlatformIO** targeting the **`ESP32S
 
 ## License
 
-To be decided (**MIT** is a common choice for open-source hardware and software projects).
+This project is licensed under the MIT License.
