@@ -23,7 +23,8 @@ const int PIN_BTN_SHARE = 18;
 const int PIN_BTN_LED_SWITCH = 10;
 const int PIN_RB = 7;
 const int PIN_LB = 41;
-const int PIN_RUMBLE_LED = 6;
+const int PIN_HEAVY_RUMBLE_LED = 6;
+const int PIN_LIGHT_RUMBLE_LED = 14;
 const int PIN_CONTROLLER_LED = 39;
 const int PIN_RT = 2;
 const int PIN_LT = 1;
@@ -95,6 +96,14 @@ byte readButtonsOnExpander() {
   return value;
 }
 
+//sets the power of vibration motors (LED's power, in this simulation)
+void setRumble(uint8_t heavy, uint8_t light) {
+
+  analogWrite(PIN_LIGHT_RUMBLE_LED, light);
+  analogWrite(PIN_HEAVY_RUMBLE_LED, heavy);
+
+}
+
 
 void setup() {
   //wake up MPU6050
@@ -115,7 +124,8 @@ void setup() {
   pinMode(PIN_RSEL, INPUT_PULLUP);
   pinMode(PIN_LSEL, INPUT_PULLUP);
   pinMode(PIN_CONTROLLER_LED, OUTPUT);
-  pinMode(PIN_RUMBLE_LED, OUTPUT);
+  pinMode(PIN_HEAVY_RUMBLE_LED, OUTPUT);
+  pinMode(PIN_LIGHT_RUMBLE_LED, OUTPUT);
 
   //expander pins
   pinMode(PIN_PL, OUTPUT);
@@ -195,6 +205,14 @@ void loop() {
   bool btnShare = !digitalRead(PIN_BTN_SHARE);
   bool btnLedSwitch = !digitalRead(PIN_BTN_LED_SWITCH);
 
+
+  //heavy and light rumble test before game testing
+  int heavyPower = max(map(rtValue, 0, 4095, 0, 255), map(ltValue, 0, 4095, 0, 255));
+  bool areSelectButtonsPressed = (rightJoystickSel || leftJoystickSel);
+  int lightPower = (areSelectButtonsPressed == 1) ? 255 : 0;
+  setRumble(heavyPower, lightPower);
+  
+
   //toggle the LED when the led switch is pressed
   if (btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
     ledEnabled = !ledEnabled;
@@ -207,13 +225,6 @@ void loop() {
   analogWrite(PIN_CONTROLLER_LED, controllerLed);
 
 
-  if (btnX || btnY || btnA || btnB || btnRB || btnLB || btnUp || btnDown
-    || btnRight || btnLeft) {
-
-      finalBrightness = 255;
-
-  }
-  analogWrite(PIN_RUMBLE_LED, finalBrightness);
 
   //button readings for testing outputs
   Serial.print("RT: "); Serial.print(rtValue);
