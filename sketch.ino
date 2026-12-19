@@ -7,14 +7,22 @@ const int PIN_CP = 16;
 const int PIN_Q7 = 17;
 
 //BUTTON CONNECTIONS ON 74HC165
-const int BIT_LEFT = 7;
-const int BIT_UP = 6;
-const int BIT_BTN_A = 5;
-const int BIT_BTN_X = 4;
-const int BIT_DOWN = 3;
-const int BIT_RIGHT = 2;
-const int BIT_BTN_B = 1;
-const int BIT_BTN_Y = 0;
+//second chip
+const int BIT_BTN_GUIDE = 5;
+const int BIT_BTN_PROFILE = 4;
+const int BIT_BTN_PADDLE4 = 3;
+const int BIT_BTN_PADDLE3 = 2;
+const int BIT_BTN_PADDLE2 = 1;
+const int BIT_BTN_PADDLE1 = 0;
+//first chip
+const int BIT_LEFT = 15;
+const int BIT_UP = 14;
+const int BIT_BTN_A = 13;
+const int BIT_BTN_X = 12;
+const int BIT_DOWN = 11;
+const int BIT_RIGHT = 10;
+const int BIT_BTN_B = 9;
+const int BIT_BTN_Y = 8;
 
 //ANALOG AND DIGITAL INPUT PINS ON ESP32
 const int PIN_BTN_VIEW = 42;
@@ -39,6 +47,11 @@ const int PIN_RSEL = 40;
 bool ledEnabled = true; //LED's current state
 bool lastLedSwitchState = false; //button's previous loop state
 unsigned long lastToggleTime = 0; //for debounce
+
+const int PROFILE_COUNT = 3; //user's profile count
+int currentProfile = 0; //user's current profile
+bool lastProfileButtonState = false;
+unsigned long lastProfileToggleTime = 0; //for debounce
 
 //TURNS DEGREEE INTO 16 BIT VALUE
 int16_t turnAngleInto16BitValue(float angle, float deadzone = 5.0f, float maxAngle = 60.0f) {
@@ -77,16 +90,16 @@ int16_t readAndComposeFromMPU() {
   return (above << 8) | below;
 }
 
-byte readButtonsOnExpander() {
+uint16_t readButtonsOnExpander() {
 
   //takes a screenshot of buttons
   digitalWrite(PIN_PL, LOW);
   delayMicroseconds(2);
   digitalWrite(PIN_PL, HIGH);
 
-  //reads 8 different buttons one by one
-  byte value = 0;
-  for (int i = 0; i < 8; i++) {
+  //reads 16 different buttons one by one
+  uint16_t value = 0;
+  for (int i = 0; i < 16; i++) {
     value = (value << 1) | digitalRead(PIN_Q7); // read first
     digitalWrite(PIN_CP, HIGH); //then send the signal
     delayMicroseconds(2);
@@ -177,15 +190,14 @@ void loop() {
   int16_t rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
   int16_t rightJoystickHorz = turnJoystickInto16BitValue(rightJoystickHorzValue, 150);
 
-
   //brightness adjustments
   int brightness1 = map(rtValue, 0, 4095, 0, 255);
   int brightness2 = map(ltValue, 0, 4095, 0, 255);
   int finalBrightness = max(brightness1, brightness2);
 
 
-  //save button status in a byte from expander
-  byte buttons = readButtonsOnExpander();
+  //save button status in a uint16_t from expander
+  uint16_t buttons = readButtonsOnExpander();
 
   //save every buttons' status in their variable
   bool btnLeft = (buttons >> BIT_LEFT) & 1;
@@ -196,6 +208,13 @@ void loop() {
   bool btnRight = (buttons >> BIT_RIGHT) & 1;
   bool btnB = (buttons >> BIT_BTN_B) & 1;
   bool btnY = (buttons >> BIT_BTN_Y) & 1;
+  bool guideBtn = (buttons >> BIT_BTN_GUIDE) & 1;
+  bool profileBtn = (buttons >> BIT_BTN_PROFILE) & 1;
+  bool paddleBtn4 = (buttons >> BIT_BTN_PADDLE4) & 1;
+  bool paddleBtn3 = (buttons >> BIT_BTN_PADDLE3) & 1;
+  bool paddleBtn2 = (buttons >> BIT_BTN_PADDLE2) & 1;
+  bool paddleBtn1 = (buttons >> BIT_BTN_PADDLE1) & 1;
+
 
   //esp32 button variables
   bool btnRB = !digitalRead(PIN_RB);
@@ -211,7 +230,7 @@ void loop() {
   bool areSelectButtonsPressed = (rightJoystickSel || leftJoystickSel);
   int lightPower = (areSelectButtonsPressed == 1) ? 255 : 0;
   setRumble(heavyPower, lightPower);
-  
+
 
   //toggle the LED when the led switch is pressed
   if (btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
@@ -224,10 +243,17 @@ void loop() {
   int controllerLed = (ledEnabled) ? 255 : 0;
   analogWrite(PIN_CONTROLLER_LED, controllerLed);
 
+  if (profileBtn && !lastProfileButtonState && millis() - lastProfileToggleTime > 50) {
+     currentProfile = (currentProfile + 1) % PROFILE_COUNT;
+     lastProfileToggleTime = millis();
+  }
+  lastProfileButtonState = profileBtn;
+
 
 
   //button readings for testing outputs
-  Serial.print("RT: "); Serial.print(rtValue);
+
+  /*Serial.print("RT: "); Serial.print(rtValue);
   Serial.print("| RB: ");Serial.print(btnRB);
   Serial.print("| LT: "); Serial.print(ltValue);
   Serial.print("| LB: ");Serial.print(btnLB);
@@ -251,6 +277,12 @@ void loop() {
   Serial.print("| RJSEL: "); Serial.print(rightJoystickSel);
   Serial.print("| RJHORZ: "); Serial.print(rightJoystickHorz);
   Serial.print("| RJVERT: "); Serial.println(rightJoystickVert);
+  Serial.print("| Guide: "); Serial.print(guideBtn);*/
+  Serial.print("| Profile: "); Serial.print(currentProfile + 1);
+  Serial.print("| Paddle 1: "); Serial.print(paddleBtn1);
+  Serial.print("| Paddle 2: "); Serial.print(paddleBtn2);
+  Serial.print("| Paddle 3: "); Serial.print(paddleBtn3);
+  Serial.print("| Paddle 4: "); Serial.println(paddleBtn4);
   
   delay(20);
 }
