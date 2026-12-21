@@ -1,14 +1,13 @@
 <div align="center">
 
-# ESP32-S3 Modular Gamepad & Wearable Exergaming Ecosystem
+# ESP32-S3 Modular Gamepad & Wearable Motion Controller Ecosystem
 
-An open-source, modular gaming controller and wearable fitness/rehabilitation ecosystem powered by **ESP32-S3** and **ESP32-C3** microcontrollers.
+An open-source, modular gaming controller and wireless wearable motion-input ecosystem powered by **ESP32-S3** and **ESP32-C3** microcontrollers.
 
 [![Phase](https://img.shields.io/badge/Phase-1%20(Wokwi%20Simulation)-0969DA?style=flat-square)](#development-roadmap)
 [![MCU](https://img.shields.io/badge/MCU-ESP32--S3%20%7C%20ESP32--C3-24292F?style=flat-square)](#system-architecture-star-topology)
 [![Framework](https://img.shields.io/badge/Framework-Arduino-00979D?style=flat-square)](#getting-started)
 [![Protocol](https://img.shields.io/badge/Protocol-I2C%20%7C%20ESP--NOW%20%7C%20BLE%20%7C%20HID-6E40C9?style=flat-square)](#system-architecture-star-topology)
-[![Target](https://img.shields.io/badge/Program-T%C3%9CB%C4%B0TAK%202209--A-D1242F?style=flat-square)](#overview)
 [![License](https://img.shields.io/badge/License-TBD-lightgrey?style=flat-square)](#license)
 
 </div>
@@ -17,13 +16,10 @@ An open-source, modular gaming controller and wearable fitness/rehabilitation ec
 
 ## Overview
 
-Designed with both traditional gaming and **TÜBİTAK 2209-A** healthcare/exergaming objectives in mind, this system combines a primary ergonomic gamepad with wireless wrist and ankle bands to track full-body motion, step/rep counts, joint range of motion, and real-time heart rate.
+Designed for traditional gaming and motion-controlled interactive experiences, this system combines a primary ergonomic gamepad with wireless wrist and ankle bands to capture full-body movement and translate physical gestures directly into in-game inputs.
 
 > [!NOTE]
-> **Project Status:** Phase 1 is currently being developed in the **Wokwi simulator**. The input and output layer of the gamepad is complete in simulation. Native USB/BLE HID output and physical hardware assembly are the next steps. Wearable nodes, biometrics, and the companion mobile app are planned and not yet started.
-
-> [!WARNING]
-> **Medical Disclaimer:** This is a research and educational prototype. It is **not** a medical device and must not be used for diagnosis, treatment, or safety-critical monitoring. Heart-rate and SpO2 values from consumer-grade optical sensors are indicative only.
+> **Project Status:** Phase 1 is currently being developed in the **Wokwi simulator**. The input and output layer of the gamepad is complete in simulation. Native USB/BLE HID output and physical hardware assembly are the next steps. Wearable satellite nodes and the companion configuration interface are planned and not yet started.
 
 ---
 
@@ -49,16 +45,16 @@ The ecosystem is designed around a low-latency **ESP-NOW Star Topology** centere
 ```mermaid
 flowchart TB
     PC["PC / Host\n(USB / BLE HID Gamepad)"]
-    APP["Companion Mobile App\n(BLE Telemetry - Planned)"]
+    APP["Companion Config App\n(BLE - Planned)"]
 
     subgraph HUB["Primary Hub (Right-Hand Gamepad)"]
         S3["ESP32-S3-DevKitC-1\n21 Buttons | 2 Sticks | 2 Triggers\nMPU6050 IMU | 2x Rumble PWM"]
     end
 
-    subgraph NODES["Wearable Satellite Nodes (Planned)"]
-        LW["Left Wrist Band\nESP32-C3 SuperMini\nIMU + MAX30102 PPG"]
-        LA["Left Ankle Band\nESP32-C3 SuperMini\nIMU"]
-        RA["Right Ankle Band\nESP32-C3 SuperMini\nIMU"]
+    subgraph NODES["Wearable Motion Nodes (Planned)"]
+        LW["Left Wrist Band\nESP32-C3 SuperMini\n6-Axis IMU"]
+        LA["Left Ankle Band\nESP32-C3 SuperMini\n6-Axis IMU"]
+        RA["Right Ankle Band\nESP32-C3 SuperMini\n6-Axis IMU"]
     end
 
     LW -- "ESP-NOW" --> S3
@@ -69,8 +65,8 @@ flowchart TB
 ```
 
 * **Primary Hub (Right-Hand Gamepad, ESP32-S3):** Reads 21 digital buttons, 2 analog thumbsticks, and 2 analog triggers; drives two haptic rumble channels; and reads a local MPU6050 IMU. *Planned:* Aggregate wireless packets from wearable satellite nodes and expose a native USB/BLE HID Gamepad interface to the PC.
-* **Wearable Satellite Nodes (2x Ankle + 1x Left Wrist, ESP32-C3 SuperMini):** *Planned.* Lightweight Velcro-strap modules with IMU motion sensors and a MAX30102 PPG sensor (wrist node) for heart rate (BPM) and SpO2 estimation.
-* **Companion Mobile App (BLE):** *Planned.* Visualizes step counts, workout repetitions, joint angle metrics, and heart-rate zones.
+* **Wearable Satellite Nodes (2x Ankle + 1x Left Wrist, ESP32-C3 SuperMini):** *Planned.* Lightweight Velcro-strap modules equipped with 6-axis IMU motion sensors to trigger in-game actions, movement axes, and custom gesture macros over ESP-NOW.
+* **Companion Configuration Interface (BLE):** *Planned.* Allows profile switching, gesture-to-button mapping, and sensitivity tuning.
 
 ---
 
@@ -90,9 +86,8 @@ flowchart TB
 | Native USB / BLE HID Gamepad & XInput compatibility | Planned |
 | Rumble driven by host (game) output reports | Planned |
 | Stick center auto-calibration on real hardware | Planned |
-| 9-axis IMU upgrade (`ICM-20948` / `BNO055`) for drift-free yaw | Planned |
-| ESP-NOW wearable network, `MAX30102` biometrics, mobile app | Planned |
-| Adaptive accessibility calibration (force/travel curves for limited muscle strength) | Planned |
+| 6-axis IMU sensor fusion (gyroscope + accelerometer complementary filter) | Planned |
+| ESP-NOW wearable motion network and gesture-to-input mapping | Planned |
 
 ---
 
@@ -186,6 +181,7 @@ Both chips share the `PL` and `CP` lines. Chip #1's `Q7` connects to the ESP32 (
 > **ADC2 & Wi-Fi / ESP-NOW Conflict:** On the ESP32-S3, `ADC2` (`GPIO 11–20`) cannot be used while the Wi-Fi driver is running. The planned ESP-NOW network will conflict with the left stick axes currently on `GPIO 12` / `GPIO 13`.
 > **Planned Fix:** Move the left stick axes to `ADC1` pins (e.g., `GPIO 7` and `GPIO 10`) and relocate `RB` and the `LED switch` to the free inputs on shift register #2 (`D7`, `D6`).
 
+* **Why 6-axis IMU instead of 9-axis:** Magnetometers inside 9-axis sensors are easily disrupted indoors by PC cases, monitors, speakers, and the controller's own rumble motor magnets. A 6-axis IMU (accelerometer + gyroscope) with sensor fusion delivers more reliable and stable tracking for gaming.
 * **Reserved / special pins:** `GPIO 19` / `GPIO 20` are the native USB `D-` / `D+` lines and are kept free. `GPIO 3` is a strapping pin. `GPIO 39–42` are the default JTAG pins.
 * **Stick calibration:** The stick conversion currently assumes a center value of `2048` and a deadzone of `150`. Real joystick modules require a startup calibration step.
 * **Rumble drivers:** LEDs stand in for motors in simulation. On real hardware, each motor **must** be driven through a transistor/MOSFET with a flyback diode—never directly from a GPIO pin.
@@ -233,19 +229,16 @@ For a local build, use **Arduino IDE** or **PlatformIO** targeting the **`ESP32S
 - [ ] Native USB / BLE HID Gamepad & XInput compatibility for PC
 - [ ] Physical breadboard/perfboard assembly & 3D-printed enclosure
 
-### Phase 2: Wearable Sensor Network & Biometrics *(TÜBİTAK 2209-A)*
+### Phase 2: Wearable Motion Network
 - [ ] Move analog inputs to `ADC1` to coexist with ESP-NOW *(see Design Notes)*
-- [ ] Upgrade primary IMU to a 9-axis sensor (`ICM-20948` / `BNO055`) for drift-free 3D orientation
-- [ ] Build 3 Velcro-strap satellite nodes (`ESP32-C3 SuperMini` + IMU + LiPo) for ankles and left wrist
-- [ ] Integrate `MAX30102` PPG heart-rate & SpO2 sensor on the left-wrist strap via I2C
+- [ ] Implement 6-axis IMU sensor fusion (gyroscope + accelerometer complementary filter) for smoother tilt and motion tracking
+- [ ] Build 3 Velcro-strap satellite nodes (`ESP32-C3 SuperMini` + 6-axis IMU + LiPo) for ankles and left wrist
 - [ ] Implement low-latency ESP-NOW wireless star network between straps and main hub
-- [ ] Compare sensor readings against a reference device to document accuracy
-- [ ] Develop adaptive sensitivity calibration for motor-impaired users
+- [ ] Develop gesture-to-input mapping (e.g., leg/arm motion triggering game actions)
 
-### Phase 3: Companion Mobile Application & Exergaming Suite
-- [ ] Cross-platform mobile app (BLE) for step counting, rep tracking, and live BPM/SpO2 telemetry
-- [ ] Physical therapy & rehabilitation mode (joint range-of-motion logging & heart-rate thresholds)
-- [ ] Custom exergaming demo (motion-controlled tennis/fitness mini-game)
+### Phase 3: Companion Configuration Interface
+- [ ] Cross-platform configuration tool (BLE) for profile management and button/gesture mapping
+- [ ] Sensitivity and deadzone tuning interface
 
 ---
 
