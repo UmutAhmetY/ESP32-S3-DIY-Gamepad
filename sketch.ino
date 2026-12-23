@@ -44,6 +44,22 @@ const int PIN_RVERT = 6;
 const int PIN_RHORZ = 7;
 const int PIN_RSEL = 40;
 
+//gyroscope angles
+float angleX = 0.0;
+float angleY = 0.0;
+float angleZ = 0.0;
+
+//roll, pitch and yaw values
+float roll = 0.0;
+float pitch = 0.0;
+float yaw = 0.0;
+
+//accelerator roll and pitch values
+float acceleratorRoll = 0.0;
+float acceleratorPitch = 0.0;
+
+unsigned long lastLoopTimer = 0;
+
 bool adaptiveTriggerSensitivity = false; //adaptive trigger sensitivity status
 int maxTriggerPercentage = 100; // adaptive trigger sensitivity ratio;
 
@@ -91,6 +107,13 @@ int16_t readAndComposeFromMPU() {
   int16_t above = Wire.read();
   int16_t below = Wire.read();
   return (above << 8) | below;
+}
+
+
+float updateGyroValues(float currentAngle, float gyroRate, float dt) {
+
+  return currentAngle + (gyroRate * dt);
+
 }
 
 uint16_t readButtonsOnExpander() {
@@ -147,7 +170,6 @@ void setup() {
 
   //esp32 pins
   pinMode(PIN_BTN_VIEW, INPUT_PULLUP);
-  pinMode(BIT_BTN_MENU, INPUT_PULLUP);
   pinMode(PIN_BTN_SHARE, INPUT_PULLUP);
   pinMode(PIN_LB, INPUT_PULLUP);
   pinMode(PIN_RB, INPUT_PULLUP);
@@ -163,32 +185,63 @@ void setup() {
   pinMode(PIN_Q7, INPUT);
   digitalWrite(PIN_PL, HIGH);
   digitalWrite(PIN_CP, LOW);
-
   
+  lastLoopTimer = millis();
 }
 
 void loop() {
+
+  //loop timers
+  unsigned long currentLoopTimer = millis();
+  float dt = (currentLoopTimer - lastLoopTimer) / 1000.0f;
+  lastLoopTimer = currentLoopTimer;
 
   Wire.beginTransmission(0x68);
   Wire.write(0x3B);
   Wire.endTransmission(false);
   Wire.requestFrom(0x68, 6);
 
-  float roll;
-  float pitch;
   if (Wire.available() >= 6) {
 
     float ax = (float)readAndComposeFromMPU();
     float ay = (float)readAndComposeFromMPU();
     float az = (float)readAndComposeFromMPU();
 
-    Serial.print(ax); Serial.print("  "); Serial.print(ay); Serial.print("  "); Serial.println(az);
-    //roll and pitch values. will be add soon.
-    //atan2(fy, fz) * (180.0 / PI);
-    //atan2((float)-fx, sqrt(fy * fy + fz * fz)) * (180.0 / PI);
+    //Serial.print(ax); Serial.print("  "); Serial.print(ay); Serial.print("  "); Serial.println(az);
+    
+    acceleratorRoll = atan2(ay, az) * (180.0 / PI);
+    acceleratorPitch = atan2((float)-ax, sqrt(ay * ay + az * az)) * (180.0 / PI);
+
     
   }
 
+  Wire.beginTransmission(0x68);
+  Wire.write(0x43);
+  Wire.endTransmission(false);
+  Wire.requestFrom(0x68, 6);
+
+  if (Wire.available() >= 6) {
+
+
+    float gx = (float)readAndComposeFromMPU() / 131.0f;
+    float gy = (float)readAndComposeFromMPU() / 131.0f;
+    float gz = (float)readAndComposeFromMPU() / 131.0f;
+
+    //Serial.print(); Serial.print("  "); Serial.print(); Serial.print("  "); Serial.println();
+
+    angleX = updateGyroValues(angleX, gx, dt);
+    angleY = updateGyroValues(angleY, gy, dt);
+    angleZ = updateGyroValues(angleZ, gz, dt);
+    angleZ = constrain(angleZ, -60.0f, 60.0f);
+
+  }
+
+  roll = (0.98 * angleX) + (0.02 * acceleratorRoll);
+  angleX = roll;
+  pitch = (0.98 * angleY) + (0.02 * acceleratorPitch);
+  angleY = pitch;
+  yaw = angleZ;
+  
 
   //trigger readings
   int rtValue = setTriggerSensitivity(analogRead(PIN_RT));
@@ -272,7 +325,7 @@ void loop() {
 
   //button readings for testing outputs
 
-  Serial.print("RT: "); Serial.print(rtValue);
+  /*Serial.print("RT: "); Serial.print(rtValue);
   Serial.print("| RB: ");Serial.print(btnRB);
   Serial.print("| LT: "); Serial.print(ltValue);
   Serial.print("| LB: ");Serial.print(btnLB);
@@ -286,6 +339,8 @@ void loop() {
   Serial.print("| Left: "); Serial.print(btnLeft);
   Serial.print("| Pitch: "); Serial.print((int)turnAngleInto16BitValue(pitch));
   Serial.print("| Roll: "); Serial.print((int)turnAngleInto16BitValue(roll));
+  Serial.print("| Yaw(derece): "); Serial.print((int)yaw);
+  Serial.print("| Yaw(16 bit): "); Serial.println((int)turnAngleInto16BitValue(yaw));
   Serial.print("| View: "); Serial.print(btnView);
   Serial.print("| Share: "); Serial.print(btnShare);
   Serial.print("| Menu: "); Serial.print(btnMenu);
@@ -301,9 +356,7 @@ void loop() {
   Serial.print("| Paddle 1: "); Serial.print(paddleBtn1);
   Serial.print("| Paddle 2: "); Serial.print(paddleBtn2);
   Serial.print("| Paddle 3: "); Serial.print(paddleBtn3);
-  Serial.print("| Paddle 4: "); Serial.println(paddleBtn4);
+  Serial.print("| Paddle 4: "); Serial.println(paddleBtn4);*/
   
-  //loop delays (1 second is too much but it is required for examining the outputs)
-  //It would be 20 miliseconds normally
-  delay(1000);
+  delay(20);
 }
