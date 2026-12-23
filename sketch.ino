@@ -4,10 +4,12 @@
 //74HC165 ESP32 CONNECTION PINS
 const int PIN_PL = 15;
 const int PIN_CP = 16;
-const int PIN_Q7 = 17;
+const int PIN_Q7 = 38;
 
 //BUTTON CONNECTIONS ON 74HC165
 //second chip
+const int BIT_BTN_LED_SWITCH = 7;
+const int BIT_BTN_MENU = 6;
 const int BIT_BTN_GUIDE = 5;
 const int BIT_BTN_PROFILE = 4;
 const int BIT_BTN_PADDLE4 = 3;
@@ -26,23 +28,24 @@ const int BIT_BTN_Y = 8;
 
 //ANALOG AND DIGITAL INPUT PINS ON ESP32
 const int PIN_BTN_VIEW = 42;
-const int PIN_BTN_MENU = 3;
 const int PIN_BTN_SHARE = 18;
-const int PIN_BTN_LED_SWITCH = 10;
-const int PIN_RB = 7;
+const int PIN_RB = 21;
 const int PIN_LB = 41;
-const int PIN_HEAVY_RUMBLE_LED = 6;
+const int PIN_HEAVY_RUMBLE_LED = 13;
 const int PIN_LIGHT_RUMBLE_LED = 14;
 const int PIN_CONTROLLER_LED = 39;
 const int PIN_RT = 2;
 const int PIN_LT = 1;
 
-const int PIN_LVERT = 13;
-const int PIN_LHORZ = 12;
+const int PIN_LVERT = 4;
+const int PIN_LHORZ = 5;
 const int PIN_LSEL = 11;
-const int PIN_RVERT = 4;
-const int PIN_RHORZ = 5;
+const int PIN_RVERT = 6;
+const int PIN_RHORZ = 7;
 const int PIN_RSEL = 40;
+
+bool adaptiveTriggerSensitivity = false; //adaptive trigger sensitivity status
+int maxTriggerPercentage = 100; // adaptive trigger sensitivity ratio;
 
 bool ledEnabled = true; //LED's current state
 bool lastLedSwitchState = false; //button's previous loop state
@@ -118,6 +121,21 @@ void setRumble(uint8_t heavy, uint8_t light) {
 }
 
 
+int setTriggerSensitivity(int realTriggerValue) {
+
+  if (!adaptiveTriggerSensitivity || maxTriggerPercentage >= 100)
+    return realTriggerValue;
+
+  int safePercentage = constrain(maxTriggerPercentage, 1, 100);
+  
+  int maxTriggerValue = (4095 * safePercentage) / 100;
+
+  int adaptivedValue =   map(realTriggerValue, 0, maxTriggerValue, 0, 4095);
+  return constrain(adaptivedValue, 0, 4095);
+
+}
+
+
 void setup() {
   //wake up MPU6050
   Serial.begin(115200);
@@ -129,9 +147,8 @@ void setup() {
 
   //esp32 pins
   pinMode(PIN_BTN_VIEW, INPUT_PULLUP);
-  pinMode(PIN_BTN_MENU, INPUT_PULLUP);
+  pinMode(BIT_BTN_MENU, INPUT_PULLUP);
   pinMode(PIN_BTN_SHARE, INPUT_PULLUP);
-  pinMode(PIN_BTN_LED_SWITCH, INPUT_PULLUP);
   pinMode(PIN_LB, INPUT_PULLUP);
   pinMode(PIN_RB, INPUT_PULLUP);
   pinMode(PIN_RSEL, INPUT_PULLUP);
@@ -161,19 +178,21 @@ void loop() {
   float pitch;
   if (Wire.available() >= 6) {
 
-    float fx = (float)readAndComposeFromMPU();
-    float fy = (float)readAndComposeFromMPU();
-    float fz = (float)readAndComposeFromMPU();
+    float ax = (float)readAndComposeFromMPU();
+    float ay = (float)readAndComposeFromMPU();
+    float az = (float)readAndComposeFromMPU();
 
-    roll = atan2(fy, fz) * (180.0 / PI);
-    pitch = atan2((float)-fx, sqrt(fy * fy + fz * fz)) * (180.0 / PI);
+    Serial.print(ax); Serial.print("  "); Serial.print(ay); Serial.print("  "); Serial.println(az);
+    //roll and pitch values. will be add soon.
+    //atan2(fy, fz) * (180.0 / PI);
+    //atan2((float)-fx, sqrt(fy * fy + fz * fz)) * (180.0 / PI);
     
   }
 
 
   //trigger readings
-  int rtValue = analogRead(PIN_RT);
-  int ltValue = analogRead(PIN_LT);
+  int rtValue = setTriggerSensitivity(analogRead(PIN_RT));
+  int ltValue = setTriggerSensitivity(analogRead(PIN_LT));
 
   //left joystick readings
   int leftJoystickVertValue = analogRead(PIN_LVERT);
@@ -214,15 +233,15 @@ void loop() {
   bool paddleBtn3 = (buttons >> BIT_BTN_PADDLE3) & 1;
   bool paddleBtn2 = (buttons >> BIT_BTN_PADDLE2) & 1;
   bool paddleBtn1 = (buttons >> BIT_BTN_PADDLE1) & 1;
+  bool btnLedSwitch = (buttons >> BIT_BTN_LED_SWITCH) & 1;
+  bool btnMenu = (buttons >> BIT_BTN_MENU) & 1;
 
 
   //esp32 button variables
   bool btnRB = !digitalRead(PIN_RB);
   bool btnLB = !digitalRead(PIN_LB);
   bool btnView = !digitalRead(PIN_BTN_VIEW);
-  bool btnMenu = !digitalRead(PIN_BTN_MENU);
   bool btnShare = !digitalRead(PIN_BTN_SHARE);
-  bool btnLedSwitch = !digitalRead(PIN_BTN_LED_SWITCH);
 
 
   //heavy and light rumble test before game testing
@@ -253,7 +272,7 @@ void loop() {
 
   //button readings for testing outputs
 
-  /*Serial.print("RT: "); Serial.print(rtValue);
+  Serial.print("RT: "); Serial.print(rtValue);
   Serial.print("| RB: ");Serial.print(btnRB);
   Serial.print("| LT: "); Serial.print(ltValue);
   Serial.print("| LB: ");Serial.print(btnLB);
@@ -276,13 +295,15 @@ void loop() {
   Serial.print("| LJVERT: "); Serial.print(leftJoystickVert);
   Serial.print("| RJSEL: "); Serial.print(rightJoystickSel);
   Serial.print("| RJHORZ: "); Serial.print(rightJoystickHorz);
-  Serial.print("| RJVERT: "); Serial.println(rightJoystickVert);
-  Serial.print("| Guide: "); Serial.print(guideBtn);*/
+  Serial.print("| RJVERT: "); Serial.print(rightJoystickVert);
+  Serial.print("| Guide: "); Serial.print(guideBtn);
   Serial.print("| Profile: "); Serial.print(currentProfile + 1);
   Serial.print("| Paddle 1: "); Serial.print(paddleBtn1);
   Serial.print("| Paddle 2: "); Serial.print(paddleBtn2);
   Serial.print("| Paddle 3: "); Serial.print(paddleBtn3);
   Serial.print("| Paddle 4: "); Serial.println(paddleBtn4);
   
-  delay(20);
+  //loop delays (1 second is too much but it is required for examining the outputs)
+  //It would be 20 miliseconds normally
+  delay(1000);
 }
