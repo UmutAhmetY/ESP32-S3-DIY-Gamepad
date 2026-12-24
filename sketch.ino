@@ -476,7 +476,7 @@ void loop() {
 
 
   
-  #if ARDUINO_USB_MODE == 0;
+  #if ARDUINO_USB_MODE == 0
     sendGamepadReport(gp);
   #endif
 
