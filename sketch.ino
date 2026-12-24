@@ -1,6 +1,9 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <USB.h>
+#include <USBHIDGamepad.h>
 
+USBHIDGamepad Gamepad;
 
 struct GamepadState {
 
@@ -372,8 +375,61 @@ void changeProfile(const GamepadState& gp) {
 }
 
 
+#if ARDUINO_USB_MODE == 0
+void sendGamepadReport(const GamepadState& gp) {
+
+  //joystick values
+  int8_t lx = map(gp.leftJoystickHorz, -32767, 32767, -127, 127);
+  int8_t ly = map(gp.leftJoystickVert, -32767, 32767, -127, 127);
+  int8_t rx = map(gp.rightJoystickHorz, -32767, 32767, -127, 127);
+  int8_t ry = map(gp.rightJoystickVert, -32767, 32767, -127, 127);
+
+  //triggers
+  int8_t lt = map(gp.ltValue, 0, 4095, -127, 127);
+  int8_t rt = map(gp.rtValue, 0, 4095, -127, 127);
+
+  //defining d-pad hats 
+  uint8_t hat = HAT_CENTER;
+  if (gp.btnUp && gp.btnRight) hat = HAT_UP_RIGHT;
+  else if (gp.btnUp && gp.btnLeft) hat = HAT_UP_LEFT;
+  else if (gp.btnDown && gp.btnRight) hat = HAT_DOWN_RIGHT;
+  else if (gp.btnDown && gp.btnLeft) hat = HAT_DOWN_LEFT;
+  else if (gp.btnUp) hat = HAT_UP;
+  else if (gp.btnDown) hat = HAT_DOWN;
+  else if (gp.btnRight) hat = HAT_RIGHT;
+  else if (gp.btnLeft) hat = HAT_LEFT;
+
+  //saving button status in a 32-bit uint variable
+  uint32_t buttons32bit = 0;
+  if (gp.btnY) buttons32bit |= (1UL << 0);
+  if (gp.btnX) buttons32bit |= (1UL << 1);
+  if (gp.btnA) buttons32bit |= (1UL << 2);
+  if (gp.btnB) buttons32bit |= (1UL << 3);
+  if (gp.btnLB) buttons32bit |= (1UL << 4);
+  if (gp.btnRB) buttons32bit |= (1UL << 5);
+  if (gp.btnMenu) buttons32bit |= (1UL << 6);
+  if (gp.btnShare) buttons32bit |= (1UL << 7);
+  if (gp.btnView) buttons32bit |= (1UL << 8);
+  if (gp.guideBtn) buttons32bit |= (1UL << 9);
+  if (gp.paddleBtn1) buttons32bit |= (1UL << 10);
+  if (gp.paddleBtn2) buttons32bit |= (1UL << 11);
+  if (gp.paddleBtn3) buttons32bit |= (1UL << 12);
+  if (gp.paddleBtn4) buttons32bit |= (1UL << 13);
+  if (gp.rightJoystickSel) buttons32bit |= (1UL << 14);
+  if (gp.leftJoystickSel) buttons32bit |= (1UL << 15);
+
+  //sending data
+  Gamepad.send(lx, ly, rx, ry, lt, rt, hat, buttons32bit);
+
+}
+#endif
+
+
 void setup() {
 
+  Gamepad.begin();
+  USB.begin();
+  
   //wake up MPU6050
   Serial.begin(115200);
   Wire.begin(8, 9);
@@ -419,7 +475,13 @@ void loop() {
   updateOutputs(gp);
 
 
-  printTestLines(gp);
+  
+  #if ARDUINO_USB_MODE == 0;
+    sendGamepadReport(gp);
+  #endif
+
+  //can be used if the gamepad needs to be tested
+  //printTestLines(gp);
 
   delay(20);
 }
