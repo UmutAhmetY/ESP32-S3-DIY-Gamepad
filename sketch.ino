@@ -231,45 +231,87 @@ void printTestLines(const GamepadState& gp) {
 }
 
 
-void setup() {
+void readButtons(GamepadState& gp) {
 
-  //wake up MPU6050
-  Serial.begin(115200);
-  Wire.begin(8, 9);
-  Wire.beginTransmission(0x68);
-  Wire.write(0x6B);
-  Wire.write(0);
-  Wire.endTransmission(true);
+  //save button status in a uint16_t from expander
+  uint16_t buttons = readButtonsOnExpander();
 
-  //esp32 pins
-  pinMode(PIN_BTN_VIEW, INPUT_PULLUP);
-  pinMode(PIN_BTN_SHARE, INPUT_PULLUP);
-  pinMode(PIN_LB, INPUT_PULLUP);
-  pinMode(PIN_RB, INPUT_PULLUP);
-  pinMode(PIN_RSEL, INPUT_PULLUP);
-  pinMode(PIN_LSEL, INPUT_PULLUP);
-  pinMode(PIN_CONTROLLER_LED, OUTPUT);
-  pinMode(PIN_HEAVY_RUMBLE_LED, OUTPUT);
-  pinMode(PIN_LIGHT_RUMBLE_LED, OUTPUT);
 
-  //expander pins
-  pinMode(PIN_PL, OUTPUT);
-  pinMode(PIN_CP, OUTPUT);
-  pinMode(PIN_Q7, INPUT);
-  digitalWrite(PIN_PL, HIGH);
-  digitalWrite(PIN_CP, LOW);
-  
-  lastLoopTimer = millis();
+  //74HC165 shift register readings
+  gp.btnLeft = (buttons >> BIT_LEFT) & 1;
+  gp.btnUp = (buttons >> BIT_UP) & 1;
+  gp.btnA = (buttons >> BIT_BTN_A) & 1;
+  gp.btnX = (buttons >> BIT_BTN_X) & 1;
+  gp.btnDown = (buttons >> BIT_DOWN) & 1;
+  gp.btnRight = (buttons >> BIT_RIGHT) & 1;
+  gp.btnB = (buttons >> BIT_BTN_B) & 1;
+  gp.btnY = (buttons >> BIT_BTN_Y) & 1;
+  gp.guideBtn = (buttons >> BIT_BTN_GUIDE) & 1;
+  gp.profileBtn = (buttons >> BIT_BTN_PROFILE) & 1;
+  gp.paddleBtn4 = (buttons >> BIT_BTN_PADDLE4) & 1;
+  gp.paddleBtn3 = (buttons >> BIT_BTN_PADDLE3) & 1;
+  gp.paddleBtn2 = (buttons >> BIT_BTN_PADDLE2) & 1;
+  gp.paddleBtn1 = (buttons >> BIT_BTN_PADDLE1) & 1;
+  gp.btnLedSwitch = (buttons >> BIT_BTN_LED_SWITCH) & 1;
+  gp.btnMenu = (buttons >> BIT_BTN_MENU) & 1;
+
+
+  //esp32 button variables
+  gp.btnRB = !digitalRead(PIN_RB);
+  gp.btnLB = !digitalRead(PIN_LB);
+  gp.btnView = !digitalRead(PIN_BTN_VIEW);
+  gp.btnShare = !digitalRead(PIN_BTN_SHARE);
+
 }
 
-void loop() {
+void readJoysticksAndTriggers(GamepadState& gp) {
 
-  GamepadState gp;
+  //trigger readings
+  gp.rtValue = setTriggerSensitivity(analogRead(PIN_RT));
+  gp.ltValue = setTriggerSensitivity(analogRead(PIN_LT));
 
-  //loop timers
-  unsigned long currentLoopTimer = millis();
-  float dt = (currentLoopTimer - lastLoopTimer) / 1000.0f;
-  lastLoopTimer = currentLoopTimer;
+  //left joystick readings
+  int leftJoystickVertValue = analogRead(PIN_LVERT);
+  int leftJoystickHorzValue = analogRead(PIN_LHORZ);
+  gp.leftJoystickSel = !digitalRead(PIN_LSEL);
+
+  //right joystick readings
+  int rightJoystickVertValue = analogRead(PIN_RVERT);
+  int rightJoystickHorzValue = analogRead(PIN_RHORZ);
+  gp.rightJoystickSel = !digitalRead(PIN_RSEL);
+
+  gp.leftJoystickVert = turnJoystickInto16BitValue(leftJoystickVertValue, 150);
+  gp.leftJoystickHorz = turnJoystickInto16BitValue(leftJoystickHorzValue, 150);
+  gp.rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
+  gp.rightJoystickHorz = turnJoystickInto16BitValue(rightJoystickHorzValue, 150);
+
+}
+
+
+void updateOutputs(const GamepadState& gp) {
+
+  //heavy and light rumble test before game testing
+  int heavyPower = max(map(gp.rtValue, 0, 4095, 0, 255), map(gp.ltValue, 0, 4095, 0, 255));
+  bool areSelectButtonsPressed = (gp.rightJoystickSel || gp.leftJoystickSel);
+  int lightPower = (areSelectButtonsPressed == 1) ? 255 : 0;
+  setRumble(heavyPower, lightPower);
+
+
+  //toggle the LED when the led switch is pressed
+  if (gp.btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
+    ledEnabled = !ledEnabled;
+    lastToggleTime = millis();
+  }
+  lastLedSwitchState = gp.btnLedSwitch;
+
+  //adjust the controller led
+  int controllerLed = (ledEnabled) ? 255 : 0;
+  analogWrite(PIN_CONTROLLER_LED, controllerLed);
+
+}
+
+
+void readIMU(GamepadState& gp, float dt) {
 
   Wire.beginTransmission(0x68);
   Wire.write(0x3B);
@@ -317,78 +359,65 @@ void loop() {
   angleY = gp.pitch;
   gp.yaw = angleZ;
 
+}
 
-  //save button status in a uint16_t from expander
-  uint16_t buttons = readButtonsOnExpander();
-
-  gp.btnLeft = (buttons >> BIT_LEFT) & 1;
-  gp.btnUp = (buttons >> BIT_UP) & 1;
-  gp.btnA = (buttons >> BIT_BTN_A) & 1;
-  gp.btnX = (buttons >> BIT_BTN_X) & 1;
-  gp.btnDown = (buttons >> BIT_DOWN) & 1;
-  gp.btnRight = (buttons >> BIT_RIGHT) & 1;
-  gp.btnB = (buttons >> BIT_BTN_B) & 1;
-  gp.btnY = (buttons >> BIT_BTN_Y) & 1;
-  gp.guideBtn = (buttons >> BIT_BTN_GUIDE) & 1;
-  gp.profileBtn = (buttons >> BIT_BTN_PROFILE) & 1;
-  gp.paddleBtn4 = (buttons >> BIT_BTN_PADDLE4) & 1;
-  gp.paddleBtn3 = (buttons >> BIT_BTN_PADDLE3) & 1;
-  gp.paddleBtn2 = (buttons >> BIT_BTN_PADDLE2) & 1;
-  gp.paddleBtn1 = (buttons >> BIT_BTN_PADDLE1) & 1;
-  gp.btnLedSwitch = (buttons >> BIT_BTN_LED_SWITCH) & 1;
-  gp.btnMenu = (buttons >> BIT_BTN_MENU) & 1;
-  
-
-  //trigger readings
-  gp.rtValue = setTriggerSensitivity(analogRead(PIN_RT));
-  gp.ltValue = setTriggerSensitivity(analogRead(PIN_LT));
-
-  //left joystick readings
-  int leftJoystickVertValue = analogRead(PIN_LVERT);
-  int leftJoystickHorzValue = analogRead(PIN_LHORZ);
-  gp.leftJoystickSel = !digitalRead(PIN_LSEL);
-
-  //right joystick readings
-  int rightJoystickVertValue = analogRead(PIN_RVERT);
-  int rightJoystickHorzValue = analogRead(PIN_RHORZ);
-  gp.rightJoystickSel = !digitalRead(PIN_RSEL);
-
-  gp.leftJoystickVert = turnJoystickInto16BitValue(leftJoystickVertValue, 150);
-  gp.leftJoystickHorz = turnJoystickInto16BitValue(leftJoystickHorzValue, 150);
-  gp.rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
-  gp.rightJoystickHorz = turnJoystickInto16BitValue(rightJoystickHorzValue, 150);
-
-
-  //esp32 button variables
-  gp.btnRB = !digitalRead(PIN_RB);
-  gp.btnLB = !digitalRead(PIN_LB);
-  gp.btnView = !digitalRead(PIN_BTN_VIEW);
-  gp.btnShare = !digitalRead(PIN_BTN_SHARE);
-
-
-  //heavy and light rumble test before game testing
-  int heavyPower = max(map(gp.rtValue, 0, 4095, 0, 255), map(gp.ltValue, 0, 4095, 0, 255));
-  bool areSelectButtonsPressed = (gp.rightJoystickSel || gp.leftJoystickSel);
-  int lightPower = (areSelectButtonsPressed == 1) ? 255 : 0;
-  setRumble(heavyPower, lightPower);
-
-
-  //toggle the LED when the led switch is pressed
-  if (gp.btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
-    ledEnabled = !ledEnabled;
-    lastToggleTime = millis();
-  }
-  lastLedSwitchState = gp.btnLedSwitch;
-
-  //adjust the controller led
-  int controllerLed = (ledEnabled) ? 255 : 0;
-  analogWrite(PIN_CONTROLLER_LED, controllerLed);
+void changeProfile(const GamepadState& gp) {
 
   if (gp.profileBtn && !lastProfileButtonState && millis() - lastProfileToggleTime > 50) {
-     currentProfile = (currentProfile + 1) % PROFILE_COUNT;
-     lastProfileToggleTime = millis();
+    currentProfile = (currentProfile + 1) % PROFILE_COUNT;
+    lastProfileToggleTime = millis();
   }
   lastProfileButtonState = gp.profileBtn;
+
+}
+
+
+void setup() {
+
+  //wake up MPU6050
+  Serial.begin(115200);
+  Wire.begin(8, 9);
+  Wire.beginTransmission(0x68);
+  Wire.write(0x6B);
+  Wire.write(0);
+  Wire.endTransmission(true);
+
+  //esp32 pins
+  pinMode(PIN_BTN_VIEW, INPUT_PULLUP);
+  pinMode(PIN_BTN_SHARE, INPUT_PULLUP);
+  pinMode(PIN_LB, INPUT_PULLUP);
+  pinMode(PIN_RB, INPUT_PULLUP);
+  pinMode(PIN_RSEL, INPUT_PULLUP);
+  pinMode(PIN_LSEL, INPUT_PULLUP);
+  pinMode(PIN_CONTROLLER_LED, OUTPUT);
+  pinMode(PIN_HEAVY_RUMBLE_LED, OUTPUT);
+  pinMode(PIN_LIGHT_RUMBLE_LED, OUTPUT);
+
+  //expander pins
+  pinMode(PIN_PL, OUTPUT);
+  pinMode(PIN_CP, OUTPUT);
+  pinMode(PIN_Q7, INPUT);
+  digitalWrite(PIN_PL, HIGH);
+  digitalWrite(PIN_CP, LOW);
+  
+  lastLoopTimer = millis();
+}
+
+void loop() {
+
+  GamepadState gp;
+
+  //loop timers
+  unsigned long currentLoopTimer = millis();
+  float dt = (currentLoopTimer - lastLoopTimer) / 1000.0f;
+  lastLoopTimer = currentLoopTimer;
+
+  readIMU(gp, dt);
+  readButtons(gp);
+  readJoysticksAndTriggers(gp);
+  changeProfile(gp);
+  updateOutputs(gp);
+
 
   printTestLines(gp);
 
