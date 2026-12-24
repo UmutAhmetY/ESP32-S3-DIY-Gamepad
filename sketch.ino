@@ -1,6 +1,45 @@
 #include <Arduino.h>
 #include <Wire.h>
 
+
+struct GamepadState {
+
+  float roll = 0.0;
+  float pitch = 0.0;
+  float yaw = 0.0;
+
+  //save every buttons' status in their variable
+  bool btnLeft = false;
+  bool btnUp = false;
+  bool btnA = false;
+  bool btnX = false;
+  bool btnDown = false;
+  bool btnRight = false;
+  bool btnB = false;
+  bool btnY = false;
+  bool guideBtn = false;
+  bool profileBtn = false;
+  bool paddleBtn4 = false;
+  bool paddleBtn3 = false;
+  bool paddleBtn2 = false;
+  bool paddleBtn1 = false;
+  bool btnLedSwitch = false;
+  bool btnMenu = false;
+  bool btnRB = false;
+  bool btnLB = false;
+  bool btnView = false;
+  bool btnShare = false;
+  bool leftJoystickSel = false;
+  bool rightJoystickSel = false;
+  int16_t rtValue = 0;
+  int16_t ltValue = 0;
+  int16_t leftJoystickVert = 0;
+  int16_t leftJoystickHorz = 0;
+  int16_t rightJoystickVert = 0;
+  int16_t rightJoystickHorz = 0;
+
+};
+
 //74HC165 ESP32 CONNECTION PINS
 const int PIN_PL = 15;
 const int PIN_CP = 16;
@@ -48,11 +87,6 @@ const int PIN_RSEL = 40;
 float angleX = 0.0;
 float angleY = 0.0;
 float angleZ = 0.0;
-
-//roll, pitch and yaw values
-float roll = 0.0;
-float pitch = 0.0;
-float yaw = 0.0;
 
 //accelerator roll and pitch values
 float acceleratorRoll = 0.0;
@@ -158,8 +192,47 @@ int setTriggerSensitivity(int realTriggerValue) {
 
 }
 
+void printTestLines(const GamepadState& gp) {
+
+  //button readings for testing outputs
+  Serial.print("RT: "); Serial.print(gp.rtValue);
+  Serial.print("| RB: ");Serial.print(gp.btnRB);
+  Serial.print("| LT: "); Serial.print(gp.ltValue);
+  Serial.print("| LB: ");Serial.print(gp.btnLB);
+  Serial.print("| Y: "); Serial.print(gp.btnY);
+  Serial.print("| X: "); Serial.print(gp.btnX);
+  Serial.print("| A: "); Serial.print(gp.btnA);
+  Serial.print("| B: "); Serial.print(gp.btnB);
+  Serial.print("| Up: "); Serial.print(gp.btnUp);
+  Serial.print("| Down: "); Serial.print(gp.btnDown);
+  Serial.print("| Right: "); Serial.print(gp.btnRight);
+  Serial.print("| Left: "); Serial.print(gp.btnLeft);
+  Serial.print("| Pitch: "); Serial.print((int)turnAngleInto16BitValue(gp.pitch));
+  Serial.print("| Roll: "); Serial.print((int)turnAngleInto16BitValue(gp.roll));
+  Serial.print("| Yaw(derece): "); Serial.print((int)gp.yaw);
+  Serial.print("| Yaw(16 bit): "); Serial.print((int)turnAngleInto16BitValue(gp.yaw));
+  Serial.print("| View: "); Serial.print(gp.btnView);
+  Serial.print("| Share: "); Serial.print(gp.btnShare);
+  Serial.print("| Menu: "); Serial.print(gp.btnMenu);
+  Serial.print("| Led Switch: "); Serial.print(ledEnabled);
+  Serial.print("| LJSEL: "); Serial.print(gp.leftJoystickSel);
+  Serial.print("| LJHORZ: "); Serial.print(gp.leftJoystickHorz);
+  Serial.print("| LJVERT: "); Serial.print(gp.leftJoystickVert);
+  Serial.print("| RJSEL: "); Serial.print(gp.rightJoystickSel);
+  Serial.print("| RJHORZ: "); Serial.print(gp.rightJoystickHorz);
+  Serial.print("| RJVERT: "); Serial.print(gp.rightJoystickVert);
+  Serial.print("| Guide: "); Serial.print(gp.guideBtn);
+  Serial.print("| Profile: "); Serial.print(currentProfile + 1);
+  Serial.print("| Paddle 1: "); Serial.print(gp.paddleBtn1);
+  Serial.print("| Paddle 2: "); Serial.print(gp.paddleBtn2);
+  Serial.print("| Paddle 3: "); Serial.print(gp.paddleBtn3);
+  Serial.print("| Paddle 4: "); Serial.println(gp.paddleBtn4);
+  
+}
+
 
 void setup() {
+
   //wake up MPU6050
   Serial.begin(115200);
   Wire.begin(8, 9);
@@ -190,6 +263,8 @@ void setup() {
 }
 
 void loop() {
+
+  GamepadState gp;
 
   //loop timers
   unsigned long currentLoopTimer = millis();
@@ -236,127 +311,86 @@ void loop() {
 
   }
 
-  roll = (0.98 * angleX) + (0.02 * acceleratorRoll);
-  angleX = roll;
-  pitch = (0.98 * angleY) + (0.02 * acceleratorPitch);
-  angleY = pitch;
-  yaw = angleZ;
-  
-
-  //trigger readings
-  int rtValue = setTriggerSensitivity(analogRead(PIN_RT));
-  int ltValue = setTriggerSensitivity(analogRead(PIN_LT));
-
-  //left joystick readings
-  int leftJoystickVertValue = analogRead(PIN_LVERT);
-  int leftJoystickHorzValue = analogRead(PIN_LHORZ);
-  bool leftJoystickSel = !digitalRead(PIN_LSEL);
-
-  //right joystick readings
-  int rightJoystickVertValue = analogRead(PIN_RVERT);
-  int rightJoystickHorzValue = analogRead(PIN_RHORZ);
-  bool rightJoystickSel = !digitalRead(PIN_RSEL);
-
-  int16_t leftJoystickVert = turnJoystickInto16BitValue(leftJoystickVertValue, 150);
-  int16_t leftJoystickHorz = turnJoystickInto16BitValue(leftJoystickHorzValue, 150);
-  int16_t rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
-  int16_t rightJoystickHorz = turnJoystickInto16BitValue(rightJoystickHorzValue, 150);
-
-  //brightness adjustments
-  int brightness1 = map(rtValue, 0, 4095, 0, 255);
-  int brightness2 = map(ltValue, 0, 4095, 0, 255);
-  int finalBrightness = max(brightness1, brightness2);
+  gp.roll = (0.98 * angleX) + (0.02 * acceleratorRoll);
+  angleX = gp.roll;
+  gp.pitch = (0.98 * angleY) + (0.02 * acceleratorPitch);
+  angleY = gp.pitch;
+  gp.yaw = angleZ;
 
 
   //save button status in a uint16_t from expander
   uint16_t buttons = readButtonsOnExpander();
 
-  //save every buttons' status in their variable
-  bool btnLeft = (buttons >> BIT_LEFT) & 1;
-  bool btnUp = (buttons >> BIT_UP) & 1;
-  bool btnA = (buttons >> BIT_BTN_A) & 1;
-  bool btnX = (buttons >> BIT_BTN_X) & 1;
-  bool btnDown = (buttons >> BIT_DOWN) & 1;
-  bool btnRight = (buttons >> BIT_RIGHT) & 1;
-  bool btnB = (buttons >> BIT_BTN_B) & 1;
-  bool btnY = (buttons >> BIT_BTN_Y) & 1;
-  bool guideBtn = (buttons >> BIT_BTN_GUIDE) & 1;
-  bool profileBtn = (buttons >> BIT_BTN_PROFILE) & 1;
-  bool paddleBtn4 = (buttons >> BIT_BTN_PADDLE4) & 1;
-  bool paddleBtn3 = (buttons >> BIT_BTN_PADDLE3) & 1;
-  bool paddleBtn2 = (buttons >> BIT_BTN_PADDLE2) & 1;
-  bool paddleBtn1 = (buttons >> BIT_BTN_PADDLE1) & 1;
-  bool btnLedSwitch = (buttons >> BIT_BTN_LED_SWITCH) & 1;
-  bool btnMenu = (buttons >> BIT_BTN_MENU) & 1;
+  gp.btnLeft = (buttons >> BIT_LEFT) & 1;
+  gp.btnUp = (buttons >> BIT_UP) & 1;
+  gp.btnA = (buttons >> BIT_BTN_A) & 1;
+  gp.btnX = (buttons >> BIT_BTN_X) & 1;
+  gp.btnDown = (buttons >> BIT_DOWN) & 1;
+  gp.btnRight = (buttons >> BIT_RIGHT) & 1;
+  gp.btnB = (buttons >> BIT_BTN_B) & 1;
+  gp.btnY = (buttons >> BIT_BTN_Y) & 1;
+  gp.guideBtn = (buttons >> BIT_BTN_GUIDE) & 1;
+  gp.profileBtn = (buttons >> BIT_BTN_PROFILE) & 1;
+  gp.paddleBtn4 = (buttons >> BIT_BTN_PADDLE4) & 1;
+  gp.paddleBtn3 = (buttons >> BIT_BTN_PADDLE3) & 1;
+  gp.paddleBtn2 = (buttons >> BIT_BTN_PADDLE2) & 1;
+  gp.paddleBtn1 = (buttons >> BIT_BTN_PADDLE1) & 1;
+  gp.btnLedSwitch = (buttons >> BIT_BTN_LED_SWITCH) & 1;
+  gp.btnMenu = (buttons >> BIT_BTN_MENU) & 1;
+  
+
+  //trigger readings
+  gp.rtValue = setTriggerSensitivity(analogRead(PIN_RT));
+  gp.ltValue = setTriggerSensitivity(analogRead(PIN_LT));
+
+  //left joystick readings
+  int leftJoystickVertValue = analogRead(PIN_LVERT);
+  int leftJoystickHorzValue = analogRead(PIN_LHORZ);
+  gp.leftJoystickSel = !digitalRead(PIN_LSEL);
+
+  //right joystick readings
+  int rightJoystickVertValue = analogRead(PIN_RVERT);
+  int rightJoystickHorzValue = analogRead(PIN_RHORZ);
+  gp.rightJoystickSel = !digitalRead(PIN_RSEL);
+
+  gp.leftJoystickVert = turnJoystickInto16BitValue(leftJoystickVertValue, 150);
+  gp.leftJoystickHorz = turnJoystickInto16BitValue(leftJoystickHorzValue, 150);
+  gp.rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
+  gp.rightJoystickHorz = turnJoystickInto16BitValue(rightJoystickHorzValue, 150);
 
 
   //esp32 button variables
-  bool btnRB = !digitalRead(PIN_RB);
-  bool btnLB = !digitalRead(PIN_LB);
-  bool btnView = !digitalRead(PIN_BTN_VIEW);
-  bool btnShare = !digitalRead(PIN_BTN_SHARE);
+  gp.btnRB = !digitalRead(PIN_RB);
+  gp.btnLB = !digitalRead(PIN_LB);
+  gp.btnView = !digitalRead(PIN_BTN_VIEW);
+  gp.btnShare = !digitalRead(PIN_BTN_SHARE);
 
 
   //heavy and light rumble test before game testing
-  int heavyPower = max(map(rtValue, 0, 4095, 0, 255), map(ltValue, 0, 4095, 0, 255));
-  bool areSelectButtonsPressed = (rightJoystickSel || leftJoystickSel);
+  int heavyPower = max(map(gp.rtValue, 0, 4095, 0, 255), map(gp.ltValue, 0, 4095, 0, 255));
+  bool areSelectButtonsPressed = (gp.rightJoystickSel || gp.leftJoystickSel);
   int lightPower = (areSelectButtonsPressed == 1) ? 255 : 0;
   setRumble(heavyPower, lightPower);
 
 
   //toggle the LED when the led switch is pressed
-  if (btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
+  if (gp.btnLedSwitch && !lastLedSwitchState && millis() - lastToggleTime > 50) {
     ledEnabled = !ledEnabled;
     lastToggleTime = millis();
   }
-  lastLedSwitchState = btnLedSwitch;
+  lastLedSwitchState = gp.btnLedSwitch;
 
   //adjust the controller led
   int controllerLed = (ledEnabled) ? 255 : 0;
   analogWrite(PIN_CONTROLLER_LED, controllerLed);
 
-  if (profileBtn && !lastProfileButtonState && millis() - lastProfileToggleTime > 50) {
+  if (gp.profileBtn && !lastProfileButtonState && millis() - lastProfileToggleTime > 50) {
      currentProfile = (currentProfile + 1) % PROFILE_COUNT;
      lastProfileToggleTime = millis();
   }
-  lastProfileButtonState = profileBtn;
+  lastProfileButtonState = gp.profileBtn;
 
+  printTestLines(gp);
 
-
-  //button readings for testing outputs
-
-  /*Serial.print("RT: "); Serial.print(rtValue);
-  Serial.print("| RB: ");Serial.print(btnRB);
-  Serial.print("| LT: "); Serial.print(ltValue);
-  Serial.print("| LB: ");Serial.print(btnLB);
-  Serial.print("| Y: "); Serial.print(btnY);
-  Serial.print("| X: "); Serial.print(btnX);
-  Serial.print("| A: "); Serial.print(btnA);
-  Serial.print("| B: "); Serial.print(btnB);
-  Serial.print("| Up: "); Serial.print(btnUp);
-  Serial.print("| Down: "); Serial.print(btnDown);
-  Serial.print("| Right: "); Serial.print(btnRight);
-  Serial.print("| Left: "); Serial.print(btnLeft);
-  Serial.print("| Pitch: "); Serial.print((int)turnAngleInto16BitValue(pitch));
-  Serial.print("| Roll: "); Serial.print((int)turnAngleInto16BitValue(roll));
-  Serial.print("| Yaw(derece): "); Serial.print((int)yaw);
-  Serial.print("| Yaw(16 bit): "); Serial.println((int)turnAngleInto16BitValue(yaw));
-  Serial.print("| View: "); Serial.print(btnView);
-  Serial.print("| Share: "); Serial.print(btnShare);
-  Serial.print("| Menu: "); Serial.print(btnMenu);
-  Serial.print("| Led Switch: "); Serial.print(ledEnabled);
-  Serial.print("| LJSEL: "); Serial.print(leftJoystickSel);
-  Serial.print("| LJHORZ: "); Serial.print(leftJoystickHorz);
-  Serial.print("| LJVERT: "); Serial.print(leftJoystickVert);
-  Serial.print("| RJSEL: "); Serial.print(rightJoystickSel);
-  Serial.print("| RJHORZ: "); Serial.print(rightJoystickHorz);
-  Serial.print("| RJVERT: "); Serial.print(rightJoystickVert);
-  Serial.print("| Guide: "); Serial.print(guideBtn);
-  Serial.print("| Profile: "); Serial.print(currentProfile + 1);
-  Serial.print("| Paddle 1: "); Serial.print(paddleBtn1);
-  Serial.print("| Paddle 2: "); Serial.print(paddleBtn2);
-  Serial.print("| Paddle 3: "); Serial.print(paddleBtn3);
-  Serial.print("| Paddle 4: "); Serial.println(paddleBtn4);*/
-  
   delay(20);
 }
