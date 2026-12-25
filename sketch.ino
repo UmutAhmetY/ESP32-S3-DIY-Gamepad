@@ -43,6 +43,7 @@ struct GamepadState {
 
 };
 
+
 //74HC165 ESP32 CONNECTION PINS
 const int PIN_PL = 15;
 const int PIN_CP = 16;
@@ -87,18 +88,19 @@ const int PIN_RHORZ = 7;
 const int PIN_RSEL = 40;
 
 //gyroscope angles
-float angleX = 0.0;
-float angleY = 0.0;
-float angleZ = 0.0;
+float angleX = 0.0f;
+float angleY = 0.0f;
+float angleZ = 0.0f;
+
+float gyroOffsetX = 0.0f;
+float gyroOffsetY = 0.0f;
+float gyroOffsetZ = 0.0f;
 
 //accelerator roll and pitch values
 float acceleratorRoll = 0.0;
 float acceleratorPitch = 0.0;
 
 unsigned long lastLoopTimer = 0;
-
-bool adaptiveTriggerSensitivity = false; //adaptive trigger sensitivity status
-int maxTriggerPercentage = 100; // adaptive trigger sensitivity ratio;
 
 bool ledEnabled = true; //LED's current state
 bool lastLedSwitchState = false; //button's previous loop state
@@ -139,7 +141,7 @@ int16_t turnJoystickInto16BitValue(int raw, float deadzone = 150) {
 
 
 
-//gives the exact number of tilt
+//reads values from mpu and returns
 int16_t readAndComposeFromMPU() {
   int16_t above = Wire.read();
   int16_t below = Wire.read();
@@ -180,21 +182,67 @@ void setRumble(uint8_t heavy, uint8_t light) {
 
 }
 
+enum ButtonPaddleBits: uint8_t {
+  BTN_BIT_Y = 0,
+  BTN_BIT_X = 1,
+  BTN_BIT_A = 2,
+  BTN_BIT_B = 3,
+  BTN_BIT_LB = 4,
+  BTN_BIT_RB = 5,
+  BTN_BIT_MENU = 6,
+  BTN_BIT_SHARE = 7,
+  BTN_BIT_VIEW = 8,
+  BTN_BIT_GUIDE = 9,
+  BTN_BIT_R3 = 10,
+  BTN_BIT_L3 = 11,
+  BTN_BIT_PADDLE1 = 12,
+  BTN_BIT_PADDLE2 = 13,
+  BTN_BIT_PADDLE3 = 14,
+  BTN_BIT_PADDLE4 = 15,
+  BTN_BIT_NONE = 255 // no assignment
+};
 
+
+struct ProfileConfig {
+
+  uint8_t paddle1 = 0;
+  uint8_t paddle2 = 0;
+  uint8_t paddle3 = 0;
+  uint8_t paddle4 = 0;
+  bool adaptiveTriggerSensitivity = 0;
+  int maxTriggerPercentage = 100;
+
+};
+
+ProfileConfig profiles[PROFILE_COUNT] = {
+  //profile 1
+  {BTN_BIT_Y, BTN_BIT_NONE, BTN_BIT_NONE, BTN_BIT_NONE, false, 100},
+  //profile 2
+  {BTN_BIT_X, BTN_BIT_NONE, BTN_BIT_NONE, BTN_BIT_NONE, false, 100},
+  //profile 3
+  {BTN_BIT_NONE, BTN_BIT_NONE, BTN_BIT_NONE, BTN_BIT_NONE, false, 100}
+};
+
+
+//sets the real or adaptive trigger sensitivity
 int setTriggerSensitivity(int realTriggerValue) {
 
-  if (!adaptiveTriggerSensitivity || maxTriggerPercentage >= 100)
+  const ProfileConfig& pc = profiles[currentProfile];
+  //if adaptive trigger setting is turned on
+  if (!pc.adaptiveTriggerSensitivity || pc.maxTriggerPercentage >= 100)
     return realTriggerValue;
 
-  int safePercentage = constrain(maxTriggerPercentage, 1, 100);
+  int safePercentage = constrain(pc.maxTriggerPercentage, 1, 100);
   
   int maxTriggerValue = (4095 * safePercentage) / 100;
 
+  //calculate the adaptived value and return it
   int adaptivedValue =   map(realTriggerValue, 0, maxTriggerValue, 0, 4095);
   return constrain(adaptivedValue, 0, 4095);
 
 }
 
+//prints test lines
 void printTestLines(const GamepadState& gp) {
 
   //button readings for testing outputs
@@ -234,6 +282,7 @@ void printTestLines(const GamepadState& gp) {
 }
 
 
+//reads and saves buttons into structure
 void readButtons(GamepadState& gp) {
 
   //save button status in a uint16_t from expander
@@ -267,6 +316,7 @@ void readButtons(GamepadState& gp) {
 
 }
 
+//reads and saves triggers and joysticks into structure
 void readJoysticksAndTriggers(GamepadState& gp) {
 
   //trigger readings
@@ -283,6 +333,7 @@ void readJoysticksAndTriggers(GamepadState& gp) {
   int rightJoystickHorzValue = analogRead(PIN_RHORZ);
   gp.rightJoystickSel = !digitalRead(PIN_RSEL);
 
+  //filters deadzone and saves the real value
   gp.leftJoystickVert = turnJoystickInto16BitValue(leftJoystickVertValue, 150);
   gp.leftJoystickHorz = turnJoystickInto16BitValue(leftJoystickHorzValue, 150);
   gp.rightJoystickVert = turnJoystickInto16BitValue(rightJoystickVertValue, 150);
@@ -290,7 +341,7 @@ void readJoysticksAndTriggers(GamepadState& gp) {
 
 }
 
-
+//updates LED's and rumble motors
 void updateOutputs(const GamepadState& gp) {
 
   //heavy and light rumble test before game testing
@@ -314,8 +365,42 @@ void updateOutputs(const GamepadState& gp) {
 }
 
 
+void calibrateIMU() {
+  const int sampleCount = 200;
+  int validSamples = 0;
+
+  gyroOffsetX = 0.0f;
+  gyroOffsetY = 0.0f;
+  gyroOffsetZ = 0.0f;
+
+  for (int i = 0; i < sampleCount; i++)
+  {
+    Wire.beginTransmission(0x68);
+    Wire.write(0x43);
+    Wire.endTransmission(false);
+    Wire.requestFrom(0x68, 6);
+
+    if (Wire.available() >= 6) {
+      gyroOffsetX += (float) readAndComposeFromMPU() / 131.0f;
+      gyroOffsetY += (float) readAndComposeFromMPU() / 131.0f;
+      gyroOffsetZ += (float) readAndComposeFromMPU() / 131.0f;
+      validSamples++;
+    }
+    delay(5);
+  }
+
+  if (validSamples > 0) {
+    gyroOffsetX /= validSamples;
+    gyroOffsetY /= validSamples;
+    gyroOffsetZ /= validSamples;
+  }
+  
+}
+
+//reads and saves gyroscope and accelerator
 void readIMU(GamepadState& gp, float dt) {
 
+  //takes accelerator values
   Wire.beginTransmission(0x68);
   Wire.write(0x3B);
   Wire.endTransmission(false);
@@ -323,18 +408,19 @@ void readIMU(GamepadState& gp, float dt) {
 
   if (Wire.available() >= 6) {
 
+    //reads accelerator values
     float ax = (float)readAndComposeFromMPU();
     float ay = (float)readAndComposeFromMPU();
     float az = (float)readAndComposeFromMPU();
-
-    //Serial.print(ax); Serial.print("  "); Serial.print(ay); Serial.print("  "); Serial.println(az);
     
+    //saves roll and pitch values into variables via formulas
     acceleratorRoll = atan2(ay, az) * (180.0 / PI);
     acceleratorPitch = atan2((float)-ax, sqrt(ay * ay + az * az)) * (180.0 / PI);
 
     
   }
 
+  //takes gyro values
   Wire.beginTransmission(0x68);
   Wire.write(0x43);
   Wire.endTransmission(false);
@@ -342,13 +428,20 @@ void readIMU(GamepadState& gp, float dt) {
 
   if (Wire.available() >= 6) {
 
-
+    //reads gyro values
     float gx = (float)readAndComposeFromMPU() / 131.0f;
     float gy = (float)readAndComposeFromMPU() / 131.0f;
     float gz = (float)readAndComposeFromMPU() / 131.0f;
 
-    //Serial.print(); Serial.print("  "); Serial.print(); Serial.print("  "); Serial.println();
+    //offset calibration adjustments
+    gx -= gyroOffsetX;
+    gy -= gyroOffsetY;
+    gz -= gyroOffsetZ;
 
+    //yaw deadzone: 0.5 degree
+    if (fabsf(gz) < 0.5f) gz = 0.0f;
+    
+    //updates gyro values
     angleX = updateGyroValues(angleX, gx, dt);
     angleY = updateGyroValues(angleY, gy, dt);
     angleZ = updateGyroValues(angleZ, gz, dt);
@@ -356,6 +449,7 @@ void readIMU(GamepadState& gp, float dt) {
 
   }
 
+  //saves real roll, pitch and yaw values with trust ratio: %98 trust to gyro, %2 trust to accelerator
   gp.roll = (0.98 * angleX) + (0.02 * acceleratorRoll);
   angleX = gp.roll;
   gp.pitch = (0.98 * angleY) + (0.02 * acceleratorPitch);
@@ -364,6 +458,7 @@ void readIMU(GamepadState& gp, float dt) {
 
 }
 
+//changes profile
 void changeProfile(const GamepadState& gp) {
 
   if (gp.profileBtn && !lastProfileButtonState && millis() - lastProfileToggleTime > 50) {
@@ -398,25 +493,33 @@ void sendGamepadReport(const GamepadState& gp) {
   else if (gp.btnDown) hat = HAT_DOWN;
   else if (gp.btnRight) hat = HAT_RIGHT;
   else if (gp.btnLeft) hat = HAT_LEFT;
-
+  
+  
   //saving button status in a 32-bit uint variable
   uint32_t buttons32bit = 0;
-  if (gp.btnY) buttons32bit |= (1UL << 0);
-  if (gp.btnX) buttons32bit |= (1UL << 1);
-  if (gp.btnA) buttons32bit |= (1UL << 2);
-  if (gp.btnB) buttons32bit |= (1UL << 3);
-  if (gp.btnLB) buttons32bit |= (1UL << 4);
-  if (gp.btnRB) buttons32bit |= (1UL << 5);
-  if (gp.btnMenu) buttons32bit |= (1UL << 6);
-  if (gp.btnShare) buttons32bit |= (1UL << 7);
-  if (gp.btnView) buttons32bit |= (1UL << 8);
-  if (gp.guideBtn) buttons32bit |= (1UL << 9);
-  if (gp.paddleBtn1) buttons32bit |= (1UL << 10);
-  if (gp.paddleBtn2) buttons32bit |= (1UL << 11);
-  if (gp.paddleBtn3) buttons32bit |= (1UL << 12);
-  if (gp.paddleBtn4) buttons32bit |= (1UL << 13);
-  if (gp.rightJoystickSel) buttons32bit |= (1UL << 14);
-  if (gp.leftJoystickSel) buttons32bit |= (1UL << 15);
+  if (gp.btnY) buttons32bit |= (1UL << BTN_BIT_Y);
+  if (gp.btnX) buttons32bit |= (1UL << BTN_BIT_X);
+  if (gp.btnA) buttons32bit |= (1UL << BTN_BIT_A);
+  if (gp.btnB) buttons32bit |= (1UL << BTN_BIT_B);
+  if (gp.btnLB) buttons32bit |= (1UL << BTN_BIT_LB);
+  if (gp.btnRB) buttons32bit |= (1UL << BTN_BIT_RB);
+  if (gp.btnMenu) buttons32bit |= (1UL << BTN_BIT_MENU);
+  if (gp.btnShare) buttons32bit |= (1UL << BTN_BIT_SHARE);
+  if (gp.btnView) buttons32bit |= (1UL << BTN_BIT_VIEW);
+  if (gp.guideBtn) buttons32bit |= (1UL << BTN_BIT_GUIDE);
+  if (gp.paddleBtn1) buttons32bit |= (1UL << BTN_BIT_PADDLE1);
+  if (gp.paddleBtn2) buttons32bit |= (1UL << BTN_BIT_PADDLE2);
+  if (gp.paddleBtn3) buttons32bit |= (1UL << BTN_BIT_PADDLE3);
+  if (gp.paddleBtn4) buttons32bit |= (1UL << BTN_BIT_PADDLE4);
+  if (gp.rightJoystickSel) buttons32bit |= (1UL << BTN_BIT_R3);
+  if (gp.leftJoystickSel) buttons32bit |= (1UL << BTN_BIT_L3);
+
+  const ProfileConfig& activeProfile = profiles[currentProfile];
+
+  if (gp.paddleBtn1 && activeProfile.paddle1 < 32) buttons32bit |= (1UL << activeProfile.paddle1);
+  if (gp.paddleBtn2 && activeProfile.paddle2 < 32) buttons32bit |= (1UL << activeProfile.paddle2);
+  if (gp.paddleBtn3 && activeProfile.paddle3 < 32) buttons32bit |= (1UL << activeProfile.paddle3);
+  if (gp.paddleBtn4 && activeProfile.paddle4 < 32) buttons32bit |= (1UL << activeProfile.paddle4);
 
   //sending data
   Gamepad.send(lx, ly, rx, ry, lt, rt, hat, buttons32bit);
@@ -468,6 +571,7 @@ void loop() {
   float dt = (currentLoopTimer - lastLoopTimer) / 1000.0f;
   lastLoopTimer = currentLoopTimer;
 
+  calibrateIMU();
   readIMU(gp, dt);
   readButtons(gp);
   readJoysticksAndTriggers(gp);
@@ -483,5 +587,6 @@ void loop() {
   //can be used if the gamepad needs to be tested
   //printTestLines(gp);
 
+  //delay will be deleted in hardware process
   delay(20);
 }
